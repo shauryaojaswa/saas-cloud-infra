@@ -1,0 +1,58 @@
+services:
+  app:
+    build: .
+    image: saas-app:local
+    environment:
+      APP_SERVICE_NAME: saas-app
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_PER_MIN: "20"
+    depends_on:
+      redis:
+        condition: service_healthy
+    expose:
+      - "8000"
+    networks: [internal]
+
+  redis:
+    image: redis:7.2-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks: [internal]
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: saas_app
+      POSTGRES_USER: saas_app_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in local .env before compose up}
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saas_app_user -d saas_app"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks: [internal]
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      app:
+        condition: service_started
+    networks: [internal]
+
+volumes:
+  redis-data:
+  pg-data:
+
+networks:
+  internal:
+    driver: bridge
